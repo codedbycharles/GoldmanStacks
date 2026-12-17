@@ -8,6 +8,11 @@ import { quoteRouter } from "./routes/quote.routes.js";
 
 export const app = express();
 
+// Trust Cloud Run reverse proxy in production
+if (env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
 app.use(helmet());
 
 app.use(
