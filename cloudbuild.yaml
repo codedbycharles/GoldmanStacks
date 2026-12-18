@@ -1,0 +1,54 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    id: Build API image
+    args:
+      - build
+      - -t
+      - europe-west1-docker.pkg.dev/$PROJECT_ID/goldmanstacks/api:$COMMIT_SHA
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    id: Push API image
+    args:
+      - push
+      - europe-west1-docker.pkg.dev/$PROJECT_ID/goldmanstacks/api:$COMMIT_SHA
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    id: Update migration job
+    entrypoint: gcloud
+    args:
+      - run
+      - jobs
+      - update
+      - goldmanstacks-migrate
+      - --region=europe-west1
+      - --container=migrate
+      - --image=europe-west1-docker.pkg.dev/$PROJECT_ID/goldmanstacks/api:$COMMIT_SHA
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    id: Execute database migrations
+    entrypoint: gcloud
+    args:
+      - run
+      - jobs
+      - execute
+      - goldmanstacks-migrate
+      - --region=europe-west1
+      - --wait
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    id: Deploy API
+    entrypoint: gcloud
+    args:
+      - run
+      - services
+      - update
+      - goldmanstacks-api
+      - --region=europe-west1
+      - --container=api
+      - --image=europe-west1-docker.pkg.dev/$PROJECT_ID/goldmanstacks/api:$COMMIT_SHA
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 1200s
