@@ -1,39 +1,14 @@
+import { Icon } from "../components/Icon";
+import { Vault } from "../components/Vault";
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getQuotes } from "../services/quotes";
 import type { Quote } from "../types/quote";
-import "./QuoteHistoryPage.css";
-
-const coverFormatter = new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "GBP",
-  maximumFractionDigits: 0,
-});
-
-const premiumFormatter = new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "GBP",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value));
-}
-
-function getRiskClass(riskBand: string): string {
-  const risk = riskBand.toLowerCase();
-
-  return ["low", "medium", "high"].includes(risk)
-    ? risk
-    : "unknown";
-}
-
+import { amount, premium, savedDate } from "./formatters";
+import { failure } from "../services/messages";
+import { Notice } from "./DashboardPage";
+import "./Quotes.css";
 export function QuoteHistoryPage() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,13 +25,7 @@ export function QuoteHistoryPage() {
           setQuotes(response.quotes);
         }
       } catch (error) {
-        if (!cancelled) {
-          setError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load your quotes.",
-          );
-        }
+        if (!cancelled) setError(failure(error));
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -71,103 +40,87 @@ export function QuoteHistoryPage() {
     };
   }, []);
 
-  if (loading) {
+  if (loading) return <p role="status">Opening the books…</p>;
+  if (error)
     return (
-      <div className="history-message" role="status">
-        Loading your quotes...
-      </div>
+      <section className="stack">
+        <h1>Couldn’t open the books.</h1>
+        <p role="alert">{error}</p>
+        <Link to="/quotes">Try again</Link>
+      </section>
     );
-  }
-
-  if (error) {
+  if (!quotes.length)
     return (
-      <div className="history-message">
-        <h1>Couldn't load your quotes.</h1>
-        <p>{error}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="history-page">
-      <header className="history-header">
-        <div>
-          <p className="eyebrow">THE PAPER TRAIL</p>
-          <h1>My quotes</h1>
+      <section className="split">
+        <div className="stack">
+          <h1>Nothing on the books yet.</h1>
           <p>
-            Your saved life cover calculations, all in one place.
+            Your saved quotes will appear here once you calculate your first
+            life cover estimate.
           </p>
-        </div>
-
-        <Link to="/quotes/new" className="primary-button">
-          New calculation →
-        </Link>
-      </header>
-
-      {quotes.length === 0 ? (
-        <section className="history-empty">
-          <h2>No quotes yet.</h2>
-          <p>
-            Your calculations will appear here once you've
-            created your first quote.
-          </p>
-
-          <Link to="/quotes/new" className="primary-button">
-            Get started →
+          <Link className="button" to="/quotes/new">
+            Start an estimate <Icon name="forward" />
           </Link>
-        </section>
-      ) : (
-        <div className="history-list">
-          {quotes.map((quote) => (
-            <Link
-              key={quote.id}
-              to={`/quotes/${quote.id}`}
-              className="history-card"
-            >
-              <div className="history-card-main">
-                <div>
-                  <p className="history-card-date">
-                    {formatDate(quote.createdAt)}
-                  </p>
-
-                  <p className="history-card-label">
-                    Recommended life cover
-                  </p>
-
-                  <h2>
-                    {coverFormatter.format(
-                      Number(quote.recommendedCoverAmount),
-                    )}
-                  </h2>
-                </div>
-
-                <span
-                  className={`risk-badge risk-${getRiskClass(
-                    quote.riskBand,
-                  )}`}
-                >
-                  {quote.riskBand}
-                </span>
-              </div>
-
-              <div className="history-card-footer">
-                <div>
-                  <span>Estimated monthly premium</span>
-                  <strong>
-                    {premiumFormatter.format(
-                      Number(quote.estimatedMonthlyPremium),
-                    )}
-                  </strong>
-                </div>
-
-                <span className="history-view">
-                  View results →
-                </span>
-              </div>
-            </Link>
-          ))}
         </div>
-      )}
-    </div>
+        <Vault />
+      </section>
+    );
+  return (
+    <>
+      <div className="page-title">
+        <div>
+          <h1>On the books.</h1>
+          <p>Saved quotes are fixed snapshots, listed newest first.</p>
+        </div>
+        <Link className="button" to="/quotes/new">
+          New estimate <Icon name="forward" />
+        </Link>
+      </div>
+      <table className="history">
+        <thead>
+          <tr>
+            {[
+              "Date saved",
+              "Estimated cover",
+              "Monthly premium",
+              "Risk band",
+              "Details",
+            ].map((label) => (
+              <th scope="col" key={label}>
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {quotes.map((q) => (
+            <tr key={q.id}>
+              <td>{savedDate(q.createdAt)}</td>
+              <td className="figure">
+                <span className="mobile">Estimated cover</span>
+                {amount(q.recommendedCoverAmount)}
+              </td>
+              <td>
+                <span className="mobile">Monthly premium</span>
+                {premium(q.estimatedMonthlyPremium)}
+              </td>
+              <td className="risk">
+                <span className="mobile">Risk band</span>
+                {q.riskBand}
+              </td>
+              <td>
+                <Link
+                  to={"/quotes/" + q.id}
+                  aria-label={`View quote for ${amount(q.recommendedCoverAmount)} saved ${savedDate(q.createdAt)}`}
+                >
+                  View quote <Icon name="forward" />
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Notice />
+    </>
   );
 }
